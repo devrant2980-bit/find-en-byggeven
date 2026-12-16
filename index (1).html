@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find en byggeven – prototype</title>
+<!--
+  Find en byggeven – interaktiv konceptprototype
+  Eksamensprojekt, Økonomi og IT, Erhvervsakademi København.
+  Ikke et officielt LEGO-produkt.
+
+  TEKNOLOGI (dokumentation):
+  - Ren HTML/CSS/JavaScript i én fil. Ingen server, ingen eksterne biblioteker.
+  - "AI-minder": mosaikken laves med billedbehandling i browseren (beskæring,
+    nedskalering/pixelering og farvetilpasning til 12 farver i CIELAB-farverum).
+    Der bruges INGEN AI-model og billedet sendes IKKE til eksterne tjenester.
+  - Data: fiktive testdata i objektet `db`, struktureret som de planlagte
+    MySQL-tabeller. Al adgang går gennem `api`, så det senere kan udskiftes med
+    kald til en backend (fx PHP/Node + MySQL) uden at ændre brugerfladen.
+  - Gemmes lokalt i browseren (localStorage). Originale billeder gemmes ikke.
+-->
+<style>
+:root{
+  --yellow:#FFCF00; --cream:#FFF9ED; --green:#1C7A3A; --green-d:#145C2B;
+  --blue:#0058A6; --blue-d:#00427E; --red:#C8102E; --text:#1E1E1E; --muted:#4A4A4A;
+  --card:#FFFFFF; --border:#E9DFC8; --soft:#FFF3C9; --shadow:0 2px 8px rgba(60,40,0,.08);
+}
+html{font-size:20px}
+html.tx-l{font-size:23px}
+html.tx-xl{font-size:26px}
+html.hc{--text:#000;--muted:#000;--border:#000;--green:#0B5A23;--blue:#00336B;--cream:#FFFFFF}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;background:var(--cream);color:var(--text);line-height:1.45;padding-bottom:6.5rem}
+h1,h2,h3{line-height:1.2;margin:0 0 .5rem}
+h1{font-size:1.9rem} h2{font-size:1.45rem} h3{font-size:1.15rem}
+p{margin:.3rem 0 .8rem}
+button,input,select{font:inherit}
+:focus-visible{outline:4px solid #000;outline-offset:3px}
+
+/* Header */
+.top{background:var(--yellow);border-bottom:3px solid #E5B800}
+.top-in{max-width:1120px;margin:0 auto;padding:.8rem 1rem;display:flex;align-items:center;gap:1rem}
+.brand-mark{width:3.1rem;height:3.1rem;flex:none}
+.brand h1{font-size:1.35rem;margin:0}
+.brand .sub{font-size:.95rem;font-weight:600;color:#3a3000}
+.top .spacer{flex:1}
+.tx-btn{background:#fff;border:2px solid #1e1e1e;border-radius:12px;padding:.45rem .8rem;font-weight:700;cursor:pointer;min-height:2.6rem}
+
+main{max-width:1120px;margin:0 auto;padding:1.2rem 1rem 2rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);padding:1.25rem}
+html.hc .card{border-width:2px}
+.muted{color:var(--muted)}
+.small{font-size:.85rem}
+.row{display:flex;gap:.8rem;flex-wrap:wrap;align-items:center}
+.stack>*+*{margin-top:1rem}
+.grid{display:grid;gap:1rem}
+.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:3.1rem;padding:.7rem 1.3rem;border-radius:14px;border:2px solid transparent;font-weight:700;font-size:1rem;cursor:pointer;text-decoration:none}
+.btn svg{width:1.3rem;height:1.3rem}
+.btn-green{background:var(--green);color:#fff}
+.btn-green:hover{background:var(--green-d)}
+.btn-blue{background:var(--blue);color:#fff}
+.btn-blue:hover{background:var(--blue-d)}
+.btn-ghost{background:#fff;color:var(--text);border-color:#3b3b3b}
+.btn-danger{background:#fff;color:var(--red);border-color:var(--red)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn-wide{width:100%}
+.back{background:none;border:none;color:var(--text);font-weight:700;font-size:1rem;display:inline-flex;align-items:center;gap:.4rem;cursor:pointer;padding:.5rem 0;margin-bottom:.6rem;min-height:2.8rem}
+.back svg{width:1.3rem;height:1.3rem}
+
+/* Home */
+.hello{display:grid;grid-template-columns:1.1fr 1fr;gap:1.2rem;align-items:center}
+.hello svg.illu{width:100%;height:auto;display:block;border-radius:14px}
+.slogan{display:inline-block;background:var(--soft);border:1px solid #EAD27A;border-radius:999px;padding:.3rem .9rem;font-weight:700}
+.navcard{display:flex;flex-direction:column;gap:.5rem;text-align:left;background:#fff;border:1px solid var(--border);border-radius:18px;padding:1.2rem;cursor:pointer;box-shadow:var(--shadow);min-height:11rem;color:var(--text)}
+html.hc .navcard{border:2px solid #000}
+.navcard:hover{transform:translateY(-1px);box-shadow:0 4px 14px rgba(60,40,0,.12)}
+.navcard .ic{width:3.2rem;height:3.2rem;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#fff}
+.navcard .ic svg{width:1.9rem;height:1.9rem}
+.navcard strong{font-size:1.15rem}
+.next-appt{display:flex;gap:1rem;align-items:center}
+
+/* Bottom nav */
+nav.bottom{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:2px solid var(--border);z-index:20;box-shadow:0 -2px 10px rgba(0,0,0,.06)}
+html.hc nav.bottom{border-top:3px solid #000}
+nav.bottom .in{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:repeat(6,1fr)}
+nav.bottom button{background:none;border:none;padding:.5rem .2rem .6rem;display:flex;flex-direction:column;align-items:center;gap:.2rem;font-size:.8rem;font-weight:700;color:var(--muted);cursor:pointer;min-height:4.6rem;border-top:5px solid transparent}
+nav.bottom button svg{width:1.7rem;height:1.7rem}
+nav.bottom button.active{color:#000;border-top-color:var(--yellow);background:#FFFBEA}
+
+/* Friends */
+.chips{display:flex;flex-wrap:wrap;gap:.5rem}
+.chip{border:2px solid #3b3b3b;background:#fff;border-radius:999px;padding:.45rem 1rem;font-weight:600;cursor:pointer;min-height:2.6rem;color:var(--text)}
+.chip.on{background:var(--yellow);border-color:#000}
+.profile{display:flex;flex-direction:column;gap:.6rem}
+.profile .head{display:flex;gap:1rem;align-items:center}
+.profile .head svg{width:5.5rem;height:5.5rem;flex:none}
+.tag{display:inline-block;background:#EEF6EF;border:1px solid #B9D9BF;border-radius:999px;padding:.15rem .7rem;font-size:.85rem;font-weight:600;margin:0 .3rem .3rem 0}
+.banner{background:#E8F1FB;border:2px solid var(--blue);border-radius:14px;padding:.9rem 1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap;justify-content:space-between}
+
+/* Stepper */
+.stepper{display:flex;gap:.4rem;flex-wrap:wrap;margin:.2rem 0 1rem;padding:0;list-style:none}
+.stepper li{flex:1;min-width:7.5rem;background:#fff;border:2px solid var(--border);border-radius:12px;padding:.4rem .6rem;font-size:.82rem;font-weight:700;color:var(--muted)}
+.stepper li span{display:inline-flex;width:1.5rem;height:1.5rem;border-radius:50%;background:#ddd;color:#333;align-items:center;justify-content:center;margin-right:.3rem;font-size:.8rem}
+.stepper li.done span{background:var(--green);color:#fff}
+.stepper li.now{border-color:var(--blue);color:#000}
+.stepper li.now span{background:var(--blue);color:#fff}
+
+.upload{border:3px dashed #9fb8d6;border-radius:18px;padding:1.5rem;text-align:center;background:#F6FAFF}
+.privacy{background:var(--soft);border-radius:14px;padding:.8rem 1rem;font-size:.9rem;display:flex;gap:.7rem}
+.privacy svg{width:1.6rem;height:1.6rem;flex:none}
+.level{display:flex;align-items:center;gap:1rem;width:100%;text-align:left;background:#fff;border:3px solid var(--border);border-radius:16px;padding:1rem;cursor:pointer;color:var(--text)}
+.level.on{border-color:var(--blue);background:#EEF5FD}
+.level .dot{width:1.6rem;height:1.6rem;border-radius:50%;border:3px solid #555;flex:none;display:flex;align-items:center;justify-content:center}
+.level.on .dot::after{content:"";width:.8rem;height:.8rem;border-radius:50%;background:var(--blue)}
+.level .mini{width:3.4rem;height:3.4rem;flex:none}
+
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.frame{background:#fff;border:1px solid var(--border);border-radius:16px;padding:.8rem}
+.frame img,.frame canvas{width:100%;height:auto;display:block;border-radius:8px;aspect-ratio:1/1;object-fit:cover;background:#eee}
+.frame .cap{font-weight:700;margin-top:.5rem;text-align:center}
+.noimg{aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;text-align:center;background:#F3EFE6;border-radius:8px;padding:1rem;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.8rem}
+.stat{background:var(--soft);border-radius:14px;padding:.8rem 1rem}
+.stat b{display:block;font-size:1.4rem}
+table.colors{width:100%;border-collapse:collapse}
+table.colors td,table.colors th{padding:.5rem .4rem;border-bottom:1px solid var(--border);text-align:left}
+table.colors th{font-size:.85rem;color:var(--muted)}
+.sw{display:inline-block;width:2rem;height:2rem;border-radius:6px;vertical-align:middle;border:1px solid rgba(0,0,0,.25);position:relative}
+.sw::after{content:"";position:absolute;left:25%;top:25%;width:50%;height:50%;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2),inset 2px 2px 0 rgba(255,255,255,.4)}
+input[type=text]{width:100%;min-height:3rem;border:2px solid #555;border-radius:12px;padding:.5rem .8rem;background:#fff}
+label.lbl{font-weight:700;display:block;margin-bottom:.3rem}
+
+/* Guide */
+.progress{height:1.3rem;background:#ECE6D6;border-radius:999px;overflow:hidden;border:1px solid #d6ccb2}
+.progress i{display:block;height:100%;background:var(--green)}
+.rowstrip{display:grid;gap:4px;margin:.6rem 0}
+.rowstrip div{aspect-ratio:1/1;border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.72rem;border:1px solid rgba(0,0,0,.25);position:relative}
+.runs{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.45rem}
+.runs li{display:flex;align-items:center;gap:.7rem;font-weight:600}
+.guide{display:grid;grid-template-columns:1fr 1.05fr;gap:1.2rem;align-items:start}
+.guide canvas{width:100%;height:auto;display:block;border-radius:10px}
+
+/* Activities */
+.act svg.ai{width:100%;height:auto;border-radius:12px;display:block}
+.seats{display:inline-flex;align-items:center;gap:.4rem;font-weight:700;background:#EEF6EF;border-radius:999px;padding:.2rem .8rem}
+.seats.full{background:#FBE7E9;color:var(--red)}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:.2rem .6rem;margin:.5rem 0}
+.meta svg{width:1.2rem;height:1.2rem;margin-top:.15rem}
+
+/* Mine ting */
+.list{display:flex;flex-direction:column;gap:.7rem}
+.item{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid var(--border);border-radius:14px;padding:.8rem 1rem}
+html.hc .item{border:2px solid #000}
+.item .grow{flex:1;min-width:12rem}
+.item canvas{width:4.5rem;height:4.5rem;border-radius:8px}
+.item svg.av{width:3.6rem;height:3.6rem}
+.status{display:inline-block;font-size:.8rem;font-weight:800;border-radius:999px;padding:.1rem .6rem;background:#eee}
+.st-wait{background:#FFF1C2}
+.st-ok{background:#DDF1E1}
+.st-go{background:#DCEBFA}
+.empty{color:var(--muted);font-style:italic;padding:.3rem 0}
+
+/* Modal */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:1rem}
+.modal{background:#fff;border-radius:20px;max-width:560px;width:100%;padding:1.5rem;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.modal .mic{width:3.5rem;height:3.5rem;border-radius:50%;background:#DDF1E1;color:var(--green);display:flex;align-items:center;justify-content:center;margin-bottom:.6rem}
+.modal .mic svg{width:2rem;height:2rem}
+.modal .acts{display:flex;gap:.7rem;flex-wrap:wrap;margin-top:1.2rem}
+.timeopt{display:block;width:100%;text-align:left;margin-top:.5rem}
+
+.foot-note{text-align:center;font-size:.8rem;color:var(--muted);margin-top:2rem}
+.toggle{display:flex;gap:.5rem;flex-wrap:wrap}
+.doc li{margin-bottom:.4rem}
+code{background:#F1EDE2;padding:.05rem .35rem;border-radius:5px;font-size:.85em}
+
+/* ===== Visuelt løft (v2) ===== */
+body{font-family:"Inter","Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;letter-spacing:-.005em;padding-bottom:8rem;
+  background:radial-gradient(1200px 500px at 85% -10%,#FFF1C4 0,transparent 60%),var(--cream)}
+h1,h2{letter-spacing:-.02em;font-weight:800}
+h3{font-weight:700}
+main>h1{display:flex;align-items:center;gap:.6rem;font-size:2.1rem;margin-bottom:.3rem}
+main>h1::before{content:"";width:.55rem;height:1.6rem;border-radius:4px;background:var(--yellow);box-shadow:0 0 0 2px #E5B800 inset}
+.top{background:radial-gradient(circle at 14px 14px,rgba(255,255,255,.18) 5px,transparent 6px) 0 0/28px 28px,linear-gradient(180deg,#FFD31A,#FFC800);border-bottom:none;box-shadow:0 2px 0 #E0B000,0 8px 24px rgba(120,90,0,.12)}
+.top-in{padding:1rem 1rem}
+.brand h1{font-size:1.45rem;font-weight:800;letter-spacing:-.02em}
+.place-btn{border:none;cursor:pointer;font:inherit;font-weight:700;color:#3a3000}
+.brand .sub{display:inline-block;margin-top:.15rem;background:rgba(255,255,255,.55);border-radius:999px;padding:.05rem .65rem;font-size:.85rem}
+.tx-btn{border:none;box-shadow:0 2px 0 rgba(0,0,0,.18),0 4px 12px rgba(0,0,0,.08)}
+.card{border:1px solid rgba(120,95,40,.08);border-radius:22px;box-shadow:0 1px 2px rgba(60,40,0,.04),0 10px 30px rgba(80,60,0,.07)}
+.hello{background:linear-gradient(135deg,#FFFFFF 0%,#FFFDF5 55%,#FFF3CC 100%);padding:1.8rem}
+.hello h1{font-size:2.5rem}
+.hello svg.illu{border-radius:18px;box-shadow:0 10px 30px rgba(80,60,0,.12)}
+.slogan{background:#1E1E1E;color:#FFCF00;border:none;padding:.4rem 1.1rem;letter-spacing:.01em}
+.next-appt{background:#fff;border:1px solid var(--border);border-radius:16px;padding:.7rem 1rem;display:inline-flex}
+.navcard{border:1px solid rgba(120,95,40,.08);border-radius:22px;box-shadow:0 1px 2px rgba(60,40,0,.04),0 10px 30px rgba(80,60,0,.07);transition:transform .15s,box-shadow .15s;position:relative;overflow:hidden;min-height:13rem;padding:1.4rem}
+.navcard::after{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:var(--accent,var(--yellow))}
+.navcard:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgba(80,60,0,.13)}
+.navcard .ic{width:3.6rem;height:3.6rem;border-radius:16px;box-shadow:0 3px 0 rgba(0,0,0,.18) inset,0 6px 14px rgba(0,0,0,.12);background-image:linear-gradient(160deg,rgba(255,255,255,.22),rgba(255,255,255,0) 55%)}
+.navcard .go{margin-top:auto;font-weight:800;color:var(--accent,#000);font-size:.95rem}
+.btn{border-radius:16px;transition:transform .08s,box-shadow .08s}
+.btn-green{background:linear-gradient(180deg,#239247,#1C7A3A);box-shadow:0 3px 0 #0F4E22,0 8px 16px rgba(28,122,58,.22)}
+.btn-blue{background:linear-gradient(180deg,#0A68BF,#0058A6);box-shadow:0 3px 0 #003468,0 8px 16px rgba(0,88,166,.22)}
+.btn-ghost{border-color:#D9CFB7;box-shadow:0 3px 0 #E2D9C3}
+.btn-ghost:hover{border-color:#2b2b2b}
+.btn-danger{box-shadow:0 3px 0 #F0C7CE}
+.btn:active:not([disabled]){transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
+nav.bottom{left:50%;right:auto;transform:translateX(-50%);bottom:12px;width:min(1090px,calc(100% - 20px));border:1px solid rgba(120,95,40,.12);border-radius:24px;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);box-shadow:0 12px 34px rgba(60,40,0,.16);padding:.35rem}
+nav.bottom .in{max-width:none;gap:.25rem}
+nav.bottom button{border-top:none;border-radius:18px;min-height:4.3rem}
+nav.bottom button.active{background:var(--yellow);color:#000;box-shadow:0 2px 0 #E0B000 inset}
+nav.bottom button:hover:not(.active){background:#FFF8E0}
+.chip{border:2px solid #D9CFB7;box-shadow:0 2px 0 #E8E0CC}
+.chip.on{border-color:#1E1E1E;box-shadow:0 2px 0 #B89200}
+.profile{padding-top:0;overflow:hidden}
+.profile .head{margin:0 -1.25rem .2rem;padding:1.2rem 1.25rem;background:linear-gradient(180deg,#FFF3CC,#FFFFFF)}
+.profile .head svg{filter:drop-shadow(0 4px 8px rgba(0,0,0,.12))}
+.tag{background:#F1F7F2;border-color:#D3E7D7}
+.act{padding:0 0 1.3rem;overflow:hidden}
+.act>:not(.ai){margin-left:1.3rem;margin-right:1.3rem}
+.act .btn-wide{width:calc(100% - 2.6rem)}
+.act svg.ai{border-radius:0}
+.act h2{margin-top:1rem}
+.stepper{gap:.5rem}
+.stepper li{border:none;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.05),0 4px 12px rgba(80,60,0,.06);border-radius:14px}
+.stepper li.now{box-shadow:0 0 0 3px var(--blue),0 6px 16px rgba(0,88,166,.18)}
+.stat{background:#fff;border-left:6px solid var(--yellow);box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 18px rgba(80,60,0,.06)}
+.frame{border:none;border-radius:22px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 10px 30px rgba(80,60,0,.07);padding:1rem}
+.frame canvas{box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.item{border:1px solid #EFE7D4;border-radius:18px;background:#FFFDF8}
+.upload{border-color:#BFD3EA;background:linear-gradient(180deg,#F7FBFF,#EEF5FD)}
+.level{border-width:2px;box-shadow:0 2px 0 #E2D9C3}
+.level.on{box-shadow:0 0 0 2px var(--blue)}
+.modal{border-radius:24px}
+.modal-bg{backdrop-filter:blur(3px)}
+.foot-note{opacity:.8}
+html.hc .btn-green,html.hc .btn-blue{background:var(--green);box-shadow:none}
+html.hc .btn-blue{background:var(--blue)}
+html.hc .navcard,html.hc .card,html.hc .item,html.hc .frame,html.hc .stat{border:2px solid #000;box-shadow:none}
+html.hc .top{background:var(--yellow)}
+
+@media (max-width:820px){
+  .hello,.guide{grid-template-columns:1fr}
+  .hello h1{font-size:2rem}
+  h1{font-size:1.6rem}
+}
+@media (max-width:560px){
+  html{font-size:18px}
+  .compare{grid-template-columns:1fr}
+  nav.bottom button{font-size:.68rem}
+  .brand h1{font-size:1.1rem}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <svg class="brand-mark" viewBox="0 0 60 60" aria-hidden="true">
+      <rect x="2" y="14" width="56" height="40" rx="7" fill="#C8102E"/>
+      <circle cx="17" cy="14" r="8" fill="#C8102E"/><circle cx="43" cy="14" r="8" fill="#C8102E"/>
+      <ellipse cx="17" cy="12" rx="5" ry="2.5" fill="#E8485F"/><ellipse cx="43" cy="12" rx="5" ry="2.5" fill="#E8485F"/>
+    </svg>
+    <div class="brand">
+      <h1>LEGO – Find en byggeven</h1>
+      <button class="sub place-btn" data-action="choose-place" id="place-name" aria-label="Skift mødested">Lindely Bibliotek ▾</button>
+    </div>
+    <div class="spacer"></div>
+    <button class="tx-btn" data-action="cycle-text" aria-label="Skift tekststørrelse">A+ Tekst</button>
+  </div>
+</header>
+
+<main id="main" tabindex="-1"></main>
+
+<nav class="bottom" aria-label="Hovedmenu"><div class="in" id="nav"></div></nav>
+<div id="modal-root"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* =========================================================
+   1. DATA – fiktive testdata, struktureret som MySQL-tabeller
+   ========================================================= */
+const SEED = {
+  /* Mødesteder: biblioteker, kulturhuse, aktivitetscentre m.m. (rum 'a' og 'b' bruges af aktiviteter og aftaler) */
+  moedesteder: [
+    {id:1, navn:'Lindely Bibliotek', type:'Bibliotek', rum:{a:'Mødelokalet', b:'Makerspace'}},
+    {id:2, navn:'Kulturhuset Birkely', type:'Kulturhus', rum:{a:'Salen', b:'Værkstedet'}},
+    {id:3, navn:'Aktivitetscenter Egely', type:'Aktivitetscenter', rum:{a:'Caféen', b:'Hobbyrummet'}}
+  ],
+  brugere: [
+    {id:1, moedested_id:1, fornavn:'Jørgen', alder:80, beskrivelse:'', avatar:{skin:'#EFC6A4',hair:'#E8E8E8',style:'short',shirt:'#8A5A2B',glasses:true}},
+    {id:2, moedested_id:1, fornavn:'Inge', alder:78, beskrivelse:'Jeg har altid haft en have fuld af roser. Nu vil jeg gerne bygge blomster og fortælle om mine børnebørn.', avatar:{skin:'#F3CDB0',hair:'#D8D8D8',style:'curly',shirt:'#C25B7A',glasses:true}},
+    {id:3, moedested_id:1, fornavn:'Erik', alder:82, beskrivelse:'Jeg var mekaniker i mange år. Jeg holder af gamle biler og smukke, gamle bygninger.', avatar:{skin:'#E9BE9A',hair:'#F1F1F1',style:'bald',shirt:'#2F6F9F',glasses:true,mustache:true}},
+    {id:4, moedested_id:1, fornavn:'Kirsten', alder:75, beskrivelse:'Jeg har haft katte hele livet og kan godt lide at lave noget med hænderne.', avatar:{skin:'#F5D3B8',hair:'#BFBFBF',style:'bob',shirt:'#3E8E5A',glasses:false}}
+  ],
+  interesser: [
+    {id:1,navn:'Blomster'},{id:2,navn:'Familie'},{id:3,navn:'Natur'},{id:4,navn:'Biler'},
+    {id:5,navn:'Gamle bygninger'},{id:6,navn:'Kæledyr'},{id:7,navn:'Kreative aktiviteter'}
+  ],
+  brugerinteresser: [
+    {bruger_id:2,interesse_id:1},{bruger_id:2,interesse_id:2},{bruger_id:2,interesse_id:3},
+    {bruger_id:3,interesse_id:4},{bruger_id:3,interesse_id:5},
+    {bruger_id:4,interesse_id:6},{bruger_id:4,interesse_id:7}
+  ],
+  byggeaftaler: [
+    {id:1, afsender_id:3, modtager_id:1, tidspunkt:'Fredag kl. 10.00', sted:'a', status:'bekraeftet', mosaik_id:null}
+  ],
+  aktiviteter: [
+    {id:1, navn:'Byg en blomsterhave', tidspunkt:'I dag kl. 14.00', sted:'a', pladser_i_alt:8, optagne_pladser:4, illu:'flowers',
+      beskrivelse:'Vi bygger farverige blomster og en lille have sammen. Klodser og kaffe står klar.'},
+    {id:2, navn:'Byg dine minder', tidspunkt:'I morgen kl. 10.00', sted:'b', pladser_i_alt:8, optagne_pladser:2, illu:'memories',
+      beskrivelse:'Tag et billede med af et kært minde. Personalet hjælper med at lave det til en LEGO-mosaik.'},
+    {id:3, navn:'Byg en klassisk bil', tidspunkt:'Torsdag kl. 14.00', sted:'a', pladser_i_alt:6, optagne_pladser:3, illu:'car',
+      beskrivelse:'Vi bygger en klassisk bil fra gamle dage – og snakker om de biler, vi selv har kørt i.'}
+  ],
+  tilmeldinger: [],
+  mosaikker: [],
+  klodser: [
+    {id:1,navn:'Hvid',hex:'#F4F4F4'},{id:2,navn:'Sort',hex:'#1B2A34'},{id:3,navn:'Lysegrå',hex:'#A0A5A9'},
+    {id:4,navn:'Mørkegrå',hex:'#6C6E68'},{id:5,navn:'Rød',hex:'#C91A09'},{id:6,navn:'Gul',hex:'#F2CD37'},
+    {id:7,navn:'Blå',hex:'#0055BF'},{id:8,navn:'Grøn',hex:'#237841'},{id:9,navn:'Beige',hex:'#E4CD9E'},
+    {id:10,navn:'Brun',hex:'#583927'},{id:11,navn:'Orange',hex:'#FE8A18'},{id:12,navn:'Lyseblå',hex:'#9FC3E9'}
+  ],
+  mosaik_klodser: []   // {mosaik_id, klods_id, antal}
+};
+const ME = 1;          // indlogget bruger (Jørgen)
+const STORE_KEY = 'byggeven-prototype-v2';
+
+let db = load();
+const originals = {};  // originale billeder – kun i hukommelsen, gemmes aldrig
+
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+function load(){
+  try{ const s = localStorage.getItem(STORE_KEY); if(s) return JSON.parse(s); }catch(e){}
+  return clone(SEED);
+}
+function persist(){
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(db)); }catch(e){}
+}
+function nextId(table){ return db[table].reduce((m,r)=>Math.max(m,r.id||0),0)+1; }
+
+/* =========================================================
+   2. API-LAG – udskiftes senere med kald til backend/MySQL
+   ========================================================= */
+const api = {
+  bruger(id){ return db.brugere.find(b=>b.id===id); },
+  interesserFor(id){ return db.brugerinteresser.filter(x=>x.bruger_id===id).map(x=>db.interesser.find(i=>i.id===x.interesse_id)); },
+  andreDeltagere(){ return db.brugere.filter(b=>b.id!==ME); },
+  sendInvitation(modtager_id, tidspunkt, mosaik_id){
+    const a = {id:nextId('byggeaftaler'), afsender_id:ME, modtager_id, tidspunkt, sted:'a', status:'sendt', mosaik_id:mosaik_id||null};
+    db.byggeaftaler.push(a); persist(); return a;
+  },
+  annullerAftale(id){ const a=db.byggeaftaler.find(x=>x.id===id); if(a){a.status='annulleret'; persist();} },
+  sendteInvitationer(){ return db.byggeaftaler.filter(a=>a.afsender_id===ME && a.status==='sendt'); },
+  kommendeAftaler(){ return db.byggeaftaler.filter(a=>(a.afsender_id===ME||a.modtager_id===ME) && a.status==='bekraeftet'); },
+  ledige(akt){ return akt.pladser_i_alt - akt.optagne_pladser; },
+  erTilmeldt(aid){ return db.tilmeldinger.some(t=>t.bruger_id===ME && t.aktivitet_id===aid); },
+  tilmeld(aid){ const a=db.aktiviteter.find(x=>x.id===aid); if(!a||api.ledige(a)<=0||api.erTilmeldt(aid)) return false;
+    db.tilmeldinger.push({id:nextId('tilmeldinger'), bruger_id:ME, aktivitet_id:aid}); a.optagne_pladser++; persist(); return true; },
+  frameld(aid){ const a=db.aktiviteter.find(x=>x.id===aid); const before=db.tilmeldinger.length;
+    db.tilmeldinger = db.tilmeldinger.filter(t=>!(t.bruger_id===ME && t.aktivitet_id===aid));
+    if(db.tilmeldinger.length<before && a) a.optagne_pladser--; persist(); },
+  gemMosaik(m){
+    if(!m.id){ m.id = nextId('mosaikker'); m.bruger_id = ME; m.oprettet = new Date().toISOString(); db.mosaikker.push(m); }
+    db.mosaik_klodser = db.mosaik_klodser.filter(x=>x.mosaik_id!==m.id);
+    m.counts.forEach((n,i)=>{ if(n>0) db.mosaik_klodser.push({mosaik_id:m.id, klods_id:db.klodser[i].id, antal:n}); });
+    persist(); return m;
+  },
+  sletMosaik(id){ db.mosaikker = db.mosaikker.filter(m=>m.id!==id); db.mosaik_klodser = db.mosaik_klodser.filter(x=>x.mosaik_id!==id); delete originals[id]; persist(); },
+  mosaik(id){ return db.mosaikker.find(m=>m.id===id); }
+};
+
+/* =========================================================
+   3. MOSAIK – billedbehandling (pixelering + farvetilpasning)
+   ========================================================= */
+const LEVELS = {
+  let:       {N:12, navn:'Let',       plade:'16 × 16 knopper'},
+  mellem:    {N:16, navn:'Mellem',    plade:'16 × 16 knopper'},
+  avanceret: {N:24, navn:'Avanceret', plade:'32 × 32 knopper (eller 24 × 24 felt på en større plade)'}
+};
+function hexToRgb(h){ const n=parseInt(h.slice(1),16); return [(n>>16)&255,(n>>8)&255,n&255]; }
+function rgbToLab(r,g,b){
+  [r,g,b]=[r,g,b].map(v=>{v/=255; return v>0.04045?Math.pow((v+0.055)/1.055,2.4):v/12.92;});
+  let x=(r*0.4124+g*0.3576+b*0.1805)/0.95047, y=(r*0.2126+g*0.7152+b*0.0722), z=(r*0.0193+g*0.1192+b*0.9505)/1.08883;
+  const f=t=>t>0.008856?Math.cbrt(t):(7.787*t+16/116);
+  x=f(x);y=f(y);z=f(z);
+  return [116*y-16, 500*(x-y), 200*(y-z)];
+}
+const PAL_LAB = () => db.klodser.map(k=>rgbToLab(...hexToRgb(k.hex)));
+function nearestColor(r,g,b,pal){
+  const L=rgbToLab(r,g,b); let best=0,bd=1e9;
+  pal.forEach((p,i)=>{ const d=(L[0]-p[0])**2+(L[1]-p[1])**2+(L[2]-p[2])**2; if(d<bd){bd=d;best=i;} });
+  return best;
+}
+/* Beskær til kvadrat → nedskaler → gennemsnit pr. felt → nærmeste af 12 farver */
+function imageToGrid(src, N){
+  const w=src.naturalWidth||src.width, h=src.naturalHeight||src.height, side=Math.min(w,h);
+  const sx=(w-side)/2, sy=(h-side)/2, B=8, S=N*B;
+  let source=src, ssx=sx, ssy=sy, sside=side;
+  if(side>1200){ // to-trins nedskalering for bedre kvalitet
+    const mid=document.createElement('canvas'); mid.width=mid.height=1024;
+    const mc=mid.getContext('2d'); mc.imageSmoothingQuality='high'; mc.drawImage(src,sx,sy,side,side,0,0,1024,1024);
+    source=mid; ssx=0; ssy=0; sside=1024;
+  }
+  const c=document.createElement('canvas'); c.width=c.height=S;
+  const ctx=c.getContext('2d'); ctx.imageSmoothingQuality='high';
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,S,S);
+  ctx.drawImage(source,ssx,ssy,sside,sside,0,0,S,S);
+  const d=ctx.getImageData(0,0,S,S).data, pal=PAL_LAB(), grid=[];
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){
+    let r=0,g=0,b=0,n=0;
+    for(let yy=0;yy<B;yy++) for(let xx=0;xx<B;xx++){
+      const i=((y*B+yy)*S+(x*B+xx))*4; r+=d[i]; g+=d[i+1]; b+=d[i+2]; n++;
+    }
+    grid.push(nearestColor(r/n,g/n,b/n,pal));
+  }
+  return grid;
+}
+function countGrid(grid){ const c=new Array(db.klodser.length).fill(0); grid.forEach(i=>c[i]++); return c; }
+function shade(hex,amt){
+  const [r,g,b]=hexToRgb(hex), t=amt<0?0:255, p=Math.abs(amt);
+  const m=v=>Math.round((t-v)*p+v);
+  return 'rgb('+m(r)+','+m(g)+','+m(b)+')';
+}
+function drawBrick(ctx,x,y,s,hex){
+  ctx.fillStyle=hex; ctx.fillRect(x,y,s,s);
+  ctx.strokeStyle=shade(hex,-0.28); ctx.lineWidth=Math.max(1,s*0.03); ctx.strokeRect(x+0.5,y+0.5,s-1,s-1);
+  const cx=x+s/2, cy=y+s/2, r=s*0.3;
+  ctx.beginPath(); ctx.arc(cx+s*0.04,cy+s*0.05,r,0,Math.PI*2); ctx.fillStyle='rgba(0,0,0,.22)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fillStyle=shade(hex,0.07); ctx.fill();
+  ctx.strokeStyle=shade(hex,-0.22); ctx.lineWidth=Math.max(1,s*0.025); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx,cy,r*0.7,Math.PI*1.05,Math.PI*1.6); ctx.strokeStyle='rgba(255,255,255,.55)'; ctx.lineWidth=Math.max(1,s*0.06); ctx.stroke();
+}
+function renderMosaic(canvas, grid, N, opt){
+  opt=opt||{};
+  const cell=opt.cell||Math.max(20,Math.floor(720/N));
+  canvas.width=canvas.height=cell*N;
+  const ctx=canvas.getContext('2d'); ctx.clearRect(0,0,canvas.width,canvas.height);
+  const cr=(opt.currentRow===undefined||opt.currentRow===null)?null:opt.currentRow;
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){
+    ctx.globalAlpha=(cr!==null&&y>cr)?0.18:1;
+    drawBrick(ctx,x*cell,y*cell,cell,db.klodser[grid[y*N+x]].hex);
+  }
+  ctx.globalAlpha=1;
+  if(cr!==null){
+    const lw=Math.max(4,cell*0.16);
+    ctx.lineWidth=lw; ctx.strokeStyle='#000'; ctx.strokeRect(lw/2,cr*cell-lw/2+ (cr===0?lw:0),canvas.width-lw,cell+lw-(cr===0?lw:0));
+    ctx.lineWidth=lw*0.55; ctx.strokeStyle='#FFCF00'; ctx.strokeRect(lw/2,cr*cell-lw/2+(cr===0?lw:0),canvas.width-lw,cell+lw-(cr===0?lw:0));
+  }
+}
+function rowRuns(grid,N,r){
+  const out=[]; for(let x=0;x<N;x++){ const c=grid[r*N+x]; if(out.length&&out[out.length-1].c===c) out[out.length-1].n++; else out.push({c,n:1}); }
+  return out;
+}
+function textOn(hex){ const [r,g,b]=hexToRgb(hex); return (0.299*r+0.587*g+0.114*b)/255>0.6?'#111':'#fff'; }
+
+/* Eksempelbillede: en hund tegnet direkte i browseren */
+function exampleDog(){
+  const c=document.createElement('canvas'); c.width=c.height=480; const x=c.getContext('2d');
+  x.fillStyle='#8EC5E8'; x.fillRect(0,0,480,480);
+  x.fillStyle='#F6E7A8'; x.beginPath(); x.arc(400,80,45,0,Math.PI*2); x.fill();
+  x.fillStyle='#4E9A4A'; x.fillRect(0,370,480,110);
+  const ell=(cx,cy,rx,ry,col,rot)=>{x.fillStyle=col;x.beginPath();x.ellipse(cx,cy,rx,ry,rot||0,0,Math.PI*2);x.fill();};
+  ell(240,400,140,95,'#7A4B2A');
+  ell(240,385,60,60,'#F4F4F4');
+  ell(150,215,42,88,'#3E2414',0.35);
+  ell(330,215,42,88,'#3E2414',-0.35);
+  ell(240,220,112,108,'#7A4B2A');
+  ell(240,280,70,52,'#E8D2A6');
+  ell(198,200,15,15,'#111'); ell(282,200,15,15,'#111');
+  ell(203,195,5,5,'#fff'); ell(287,195,5,5,'#fff');
+  ell(240,258,24,17,'#111');
+  x.strokeStyle='#111'; x.lineWidth=5; x.beginPath(); x.moveTo(240,272); x.lineTo(240,292); x.moveTo(215,300); x.quadraticCurveTo(240,315,265,300); x.stroke();
+  x.fillStyle='#C91A09'; x.beginPath(); x.roundRect?x.roundRect(165,322,150,24,10):x.rect(165,322,150,24); x.fill();
+  ell(240,355,13,13,'#F2CD37');
+  return c;
+}
+
+/* =========================================================
+   4. ILLUSTRATIONER & IKONER (egne SVG-tegninger)
+   ========================================================= */
+const ICONS = {
+  home:'<path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  people:'<circle cx="8.5" cy="8" r="3.2"/><circle cx="16.5" cy="9" r="2.7"/><path d="M2.5 20c.4-3.8 2.8-6 6-6s5.6 2.2 6 6z"/><path d="M15 14.2c3-.3 5.8 1.6 6.4 5.8h-5.2c-.2-2.3-.6-4.2-1.2-5.8z"/>',
+  image:'<rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="2"/><path d="M4.5 18.5 10 13l3.5 3.5L16 14l3.5 4.5z"/><path d="M18 2.5l.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8z"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 9.5h18" stroke="currentColor" stroke-width="2"/><rect x="7" y="2.5" width="2" height="4.5" rx="1"/><rect x="15" y="2.5" width="2" height="4.5" rx="1"/><rect x="7" y="12.5" width="3" height="3" rx=".6"/><rect x="12" y="12.5" width="3" height="3" rx=".6"/>',
+  box:'<path d="M3 8 12 3.5 21 8v9L12 21.5 3 17z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M3 8l9 4.5L21 8M12 12.5v9" fill="none" stroke="currentColor" stroke-width="2"/>',
+  help:'<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.2 9.3a2.9 2.9 0 1 1 4 2.7c-.8.4-1.2 1-1.2 1.9v.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.6" r="1.3"/>',
+  back:'<path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  check:'<path d="M5 12.5 10 17.5 19.5 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
+  clock:'<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5.5l3.5 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  pin:'<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="2.3"/>',
+  lock:'<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2"/>',
+  upload:'<path d="M12 16V5M7.5 9.5 12 5l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v4a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+  phone:'<path d="M6.6 3.5h3l1.5 4-2 1.3a11 11 0 0 0 6.1 6.1l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z"/>'
+};
+function icon(n){ return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'+ICONS[n]+'</svg>'; }
+
+function avatarSvg(u){
+  const a=u.avatar; let hair='';
+  if(a.style==='curly') hair=[[34,36,9],[42,28,10],[54,27,10],[64,33,9],[69,43,7],[31,46,7]].map(c=>'<circle cx="'+c[0]+'" cy="'+c[1]+'" r="'+c[2]+'" fill="'+a.hair+'"/>').join('');
+  if(a.style==='bald') hair='<ellipse cx="31" cy="47" rx="5" ry="8" fill="'+a.hair+'"/><ellipse cx="69" cy="47" rx="5" ry="8" fill="'+a.hair+'"/>';
+  if(a.style==='bob') hair='<path d="M28 54C25 22 75 22 72 54h-5c0-15-5-20-17-20s-17 5-17 20z" fill="'+a.hair+'"/>';
+  if(a.style==='short') hair='<path d="M30 43C31 23 69 23 70 43c-6-8-13-10-20-10s-14 2-20 10z" fill="'+a.hair+'"/>';
+  const gl=a.glasses?'<circle cx="43" cy="46" r="6.3" fill="none" stroke="#333" stroke-width="1.8"/><circle cx="57" cy="46" r="6.3" fill="none" stroke="#333" stroke-width="1.8"/><path d="M49.3 46h1.4" stroke="#333" stroke-width="1.8"/>':'';
+  const mu=a.mustache?'<path d="M42 54.5c3-2.5 5.5-2 8-.6 2.5-1.4 5-1.9 8 .6-3 1.6-5.5 1.4-8 .4-2.5 1-5 1.2-8-.4z" fill="'+a.hair+'" stroke="#bbb" stroke-width=".5"/>':'';
+  return '<svg class="av" viewBox="0 0 100 100" role="img" aria-label="Illustration af '+esc(u.fornavn)+'">'+
+    '<circle cx="50" cy="50" r="50" fill="#FFF0BF"/>'+
+    '<path d="M16 100c0-22 14-31 34-31s34 9 34 31z" fill="'+a.shirt+'"/>'+
+    '<rect x="44" y="60" width="12" height="11" rx="4" fill="'+a.skin+'"/>'+
+    '<circle cx="50" cy="45" r="20" fill="'+a.skin+'"/>'+hair+
+    '<circle cx="43" cy="46" r="1.7" fill="#333"/><circle cx="57" cy="46" r="1.7" fill="#333"/>'+gl+
+    '<path d="M43 56.5q7 5 14 0" fill="none" stroke="#8a4b3a" stroke-width="1.8" stroke-linecap="round"/>'+mu+
+    '<circle cx="37" cy="52" r="3" fill="#F2A7A0" opacity=".5"/><circle cx="63" cy="52" r="3" fill="#F2A7A0" opacity=".5"/>'+
+  '</svg>';
+}
+function brick(x,y,w,h,col,studs){
+  let s='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="2" fill="'+col+'"/>';
+  const n=studs||Math.max(1,Math.round(w/14));
+  for(let i=0;i<n;i++){ const cx=x+(w/n)*(i+.5); s+='<rect x="'+(cx-4.5)+'" y="'+(y-4)+'" width="9" height="5" rx="1.5" fill="'+col+'"/>'; }
+  return s;
+}
+function homeIllustration(){
+  return '<svg class="illu" viewBox="0 0 600 340" role="img" aria-label="To ældre mennesker bygger LEGO sammen ved et bord">'+
+  '<rect width="600" height="340" fill="#FCEFD2"/>'+
+  '<rect x="390" y="30" width="150" height="110" rx="8" fill="#CFE7F5" stroke="#E2C99A" stroke-width="8"/>'+
+  '<path d="M465 30v110M390 85h150" stroke="#E2C99A" stroke-width="6"/>'+
+  '<rect x="60" y="40" width="90" height="70" rx="6" fill="#fff" stroke="#C9A46A" stroke-width="6"/>'+
+  '<path d="M70 100l22-28 16 18 12-12 20 22z" fill="#9CC49A"/><circle cx="128" cy="62" r="8" fill="#F2CD37"/>'+
+  '<rect x="0" y="292" width="600" height="48" fill="#E7D3AE"/>'+
+  /* Kvinde (venstre) */
+  '<path d="M95 300c0-70 25-105 75-105s75 35 75 105z" fill="#3E7CB1"/>'+
+  '<path d="M150 200l20 26 20-26" fill="#F4F4F4"/>'+
+  '<rect x="160" y="168" width="20" height="22" rx="6" fill="#F1C7A5"/>'+
+  '<circle cx="170" cy="140" r="36" fill="#F1C7A5"/>'+
+  '<path d="M133 142c-4-40 20-56 37-56s42 14 37 56c-5-18-15-30-37-30s-32 12-37 30z" fill="#DADADA"/>'+
+  '<circle cx="170" cy="88" r="13" fill="#DADADA"/>'+
+  '<circle cx="158" cy="142" r="9" fill="none" stroke="#333" stroke-width="2.5"/><circle cx="182" cy="142" r="9" fill="none" stroke="#333" stroke-width="2.5"/><path d="M167 142h6" stroke="#333" stroke-width="2.5"/>'+
+  '<circle cx="158" cy="142" r="2.4" fill="#333"/><circle cx="182" cy="142" r="2.4" fill="#333"/>'+
+  '<path d="M160 158q10 8 20 0" fill="none" stroke="#9A5544" stroke-width="2.6" stroke-linecap="round"/>'+
+  '<path d="M215 230c20 5 40 5 62 3" stroke="#3E7CB1" stroke-width="24" stroke-linecap="round" fill="none"/>'+
+  '<circle cx="282" cy="232" r="12" fill="#F1C7A5"/>'+
+  /* Mand (højre) */
+  '<path d="M355 300c0-70 25-105 75-105s75 35 75 105z" fill="#2E7D4F"/>'+
+  '<rect x="420" y="166" width="20" height="24" rx="6" fill="#E8B892"/>'+
+  '<circle cx="430" cy="136" r="38" fill="#E8B892"/>'+
+  '<ellipse cx="394" cy="134" rx="9" ry="16" fill="#F2F2F2"/><ellipse cx="466" cy="134" rx="9" ry="16" fill="#F2F2F2"/>'+
+  '<path d="M405 108c10-10 40-10 50 0" fill="none" stroke="#F2F2F2" stroke-width="5" stroke-linecap="round"/>'+
+  '<circle cx="418" cy="138" r="9.5" fill="none" stroke="#333" stroke-width="2.5"/><circle cx="442" cy="138" r="9.5" fill="none" stroke="#333" stroke-width="2.5"/><path d="M427.5 138h5" stroke="#333" stroke-width="2.5"/>'+
+  '<circle cx="418" cy="138" r="2.4" fill="#333"/><circle cx="442" cy="138" r="2.4" fill="#333"/>'+
+  '<path d="M415 155c6-4 10-3 15-1 5-2 9-3 15 1-5 3-10 3-15 1-5 2-10 2-15-1z" fill="#EDEDED"/>'+
+  '<path d="M420 162q10 7 20 0" fill="none" stroke="#9A5544" stroke-width="2.6" stroke-linecap="round"/>'+
+  '<path d="M385 230c-20 5-40 5-62 3" stroke="#2E7D4F" stroke-width="24" stroke-linecap="round" fill="none"/>'+
+  '<circle cx="318" cy="232" r="12" fill="#E8B892"/>'+
+  /* Bord og klodser */
+  '<rect x="70" y="244" width="460" height="22" rx="6" fill="#B07A4A"/>'+
+  '<rect x="100" y="266" width="16" height="60" fill="#94623A"/><rect x="484" y="266" width="16" height="60" fill="#94623A"/>'+
+  brick(262,214,76,30,'#C91A09',4)+brick(270,186,60,28,'#C91A09',3)+
+  '<path d="M262 186l38-30 38 30z" fill="#F2CD37"/>'+
+  '<rect x="290" y="222" width="18" height="22" fill="#5A93DB"/>'+
+  brick(120,228,40,16,'#0055BF',2)+brick(170,230,28,14,'#F2CD37',2)+brick(410,228,42,16,'#237841',2)+brick(462,230,28,14,'#FE8A18',2)+
+  brick(214,232,26,12,'#F4F4F4',2)+
+  '<rect x="470" y="206" width="22" height="24" rx="4" fill="#fff" stroke="#ccc" stroke-width="2"/><path d="M492 212c8 0 8 12 0 12" fill="none" stroke="#ccc" stroke-width="3"/>'+
+  '</svg>';
+}
+function actIllustration(t){
+  let inner='';
+  if(t==='flowers'){
+    inner='<rect width="300" height="150" fill="#EAF4E6"/><rect y="118" width="300" height="32" fill="#8CBF7A"/>';
+    [[60,'#C91A09'],[120,'#F2CD37'],[180,'#5A93DB'],[240,'#FE8A18']].forEach((f,i)=>{
+      const h=55+(i%2)*15; inner+='<rect x="'+(f[0]-3)+'" y="'+(118-h)+'" width="6" height="'+h+'" fill="#237841"/>';
+      inner+=brick(f[0]-12,118-h-14,24,14,f[1],2)+brick(f[0]-22,118-h,14,10,f[1],1)+brick(f[0]+8,118-h,14,10,f[1],1);
+      inner+=brick(f[0]-14,118-h/2,12,8,'#237841',1);
+    });
+  } else if(t==='memories'){
+    inner='<rect width="300" height="150" fill="#FFF3DA"/><rect x="95" y="15" width="110" height="120" rx="6" fill="#B07A4A"/><rect x="105" y="25" width="90" height="100" fill="#fff"/>';
+    const g=['9999999','9AA9AA9','AAAAAAA','AB A BA','AAAAAAA','9AA2AA9','99AAA99'];
+    const col={'9':'#8EC5E8','A':'#7A4B2A','B':'#1B2A34','2':'#1B2A34',' ':'#7A4B2A'};
+    g.forEach((r,y)=>r.split('').forEach((c,x)=>{ inner+='<rect x="'+(110+x*11.4)+'" y="'+(35+y*11.4)+'" width="10.6" height="10.6" rx="1.5" fill="'+col[c]+'"/><circle cx="'+(115.3+x*11.4)+'" cy="'+(40.3+y*11.4)+'" r="3" fill="rgba(255,255,255,.25)"/>'; }));
+    inner+='<rect x="110" y="117" width="80" height="2" fill="#eee"/>';
+  } else {
+    inner='<rect width="300" height="150" fill="#E6EEF7"/><rect y="118" width="300" height="32" fill="#B9B9B9"/><path d="M0 132h300" stroke="#fff" stroke-width="3" stroke-dasharray="18 14"/>'+
+      brick(70,82,160,30,'#C91A09',8)+brick(105,58,90,24,'#C91A09',5)+'<rect x="115" y="64" width="30" height="16" fill="#CFE7F5"/><rect x="155" y="64" width="30" height="16" fill="#CFE7F5"/>'+
+      '<circle cx="105" cy="114" r="15" fill="#1B2A34"/><circle cx="105" cy="114" r="6" fill="#A0A5A9"/><circle cx="198" cy="114" r="15" fill="#1B2A34"/><circle cx="198" cy="114" r="6" fill="#A0A5A9"/>'+
+      '<rect x="222" y="90" width="10" height="8" fill="#F2CD37"/>';
+  }
+  return '<svg class="ai" viewBox="0 0 300 150" aria-hidden="true">'+inner+'</svg>';
+}
+function levelMini(N){
+  let s='<svg class="mini" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="6" fill="#E9E2D0"/>';
+  const n=N/4, c=44/n; for(let y=0;y<n;y++) for(let x=0;x<n;x++) s+='<rect x="'+(2+x*c+.5)+'" y="'+(2+y*c+.5)+'" width="'+(c-1)+'" height="'+(c-1)+'" rx="1" fill="'+((x+y)%2?'#5A93DB':'#F2CD37')+'"/>';
+  return s+'</svg>';
+}
+
+/* =========================================================
+   5. TILSTAND & HJÆLPEFUNKTIONER
+   ========================================================= */
+const state = {
+  view:'home', filter:0, aiStep:1, level:'mellem', source:null, current:null,
+  inviteMosaicId:null, prefs:{text:0, contrast:false, place:1}
+};
+try{ const p=localStorage.getItem(STORE_KEY+'-prefs'); if(p) state.prefs=Object.assign(state.prefs,JSON.parse(p)); }catch(e){}
+function savePrefs(){ try{ localStorage.setItem(STORE_KEY+'-prefs', JSON.stringify(state.prefs)); }catch(e){} }
+function applyPrefs(){
+  const h=document.documentElement; h.classList.remove('tx-l','tx-xl');
+  if(state.prefs.text===1) h.classList.add('tx-l'); if(state.prefs.text===2) h.classList.add('tx-xl');
+  h.classList.toggle('hc', !!state.prefs.contrast);
+}
+function place(){ return db.moedesteder.find(m=>m.id===state.prefs.place)||db.moedesteder[0]; }
+function rum(k){ const p=place(); return (p.rum&&p.rum[k])||k; }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function backBtn(label, action, extra){ return '<button class="back" data-action="'+action+'"'+(extra||'')+'>'+icon('back')+esc(label)+'</button>'; }
+function getMosaicByKey(k){ return k==='current'?state.current:api.mosaik(parseInt(k,10)); }
+function todayLabel(){ const d=new Date(); return d.getDate()+'. '+['jan.','feb.','mar.','apr.','maj','jun.','jul.','aug.','sep.','okt.','nov.','dec.'][d.getMonth()]; }
+
+/* =========================================================
+   6. SIDER
+   ========================================================= */
+function viewHome(){
+  const me=api.bruger(ME), next=api.kommendeAftaler()[0], other=next?api.bruger(next.afsender_id===ME?next.modtager_id:next.afsender_id):null;
+  return '<section class="card hello">'+
+    '<div><h1>Goddag, '+esc(me.fornavn)+'!</h1><p style="font-size:1.2rem">Hvad har du lyst til at bygge i dag?</p>'+
+    '<span class="slogan">Leg har ingen alder.</span>'+
+    (next?'<div class="next-appt" style="margin-top:1.2rem">'+avatarSvg(other).replace('class="av"','class="av" style="width:3.4rem;height:3.4rem"')+
+      '<div><div class="small muted">Din næste byggeaftale</div><strong>'+esc(other.fornavn)+' – '+esc(next.tidspunkt)+'</strong><div class="small">'+esc(rum(next.sted))+'</div></div></div>':'')+
+    '</div><div>'+homeIllustration()+'</div></section>'+
+    '<div class="grid g4" style="margin-top:1.2rem">'+
+      navCard('friends','people','var(--green)','Find en byggeven','Find andre, der har lyst til at bygge LEGO sammen med dig.')+
+      navCard('ai','image','var(--blue)','Byg dine minder med AI','Lav et kært billede om til et LEGO-motiv, du kan bygge.')+
+      navCard('activities','calendar','#B3541E','Byggeaktiviteter','Se og tilmeld dig LEGO-aktiviteter på dit mødested.')+
+      navCard('mine','box','#6B4E9B','Mine aftaler','Se dine aftaler, invitationer og LEGO-motiver.')+
+    '</div>';
+}
+function navCard(v,ic,col,title,txt){
+  return '<button class="navcard" style="--accent:'+col+'" data-action="go" data-view="'+v+'"><span class="ic" style="background-color:'+col+'">'+icon(ic)+'</span><strong>'+title+'</strong><span class="muted">'+txt+'</span><span class="go">Åbn ›</span></button>';
+}
+
+function viewFriends(){
+  const ints=db.interesser, f=state.filter;
+  const people=api.andreDeltagere().filter(u=>!f||api.interesserFor(u.id).some(i=>i.id===f));
+  const im=state.inviteMosaicId?api.mosaik(state.inviteMosaicId):null;
+  return backBtn('Tilbage til forsiden','go',' data-view="home"')+
+    '<h1>Find en byggeven</h1><p class="muted">Vælg en interesse for at finde nogen, der kan lide det samme som dig.</p>'+
+    (im?'<div class="banner" style="margin-bottom:1rem"><div><strong>Du vil bygge “'+esc(im.navn)+'” sammen med nogen.</strong><br><span class="small">Vælg en byggeven herunder og tryk “Invitér til at bygge”.</span></div><button class="btn btn-ghost" data-action="clear-invite-mosaic">Fortryd</button></div>':'')+
+    '<div class="chips" role="group" aria-label="Filtrér efter interesse">'+
+      '<button class="chip'+(f===0?' on':'')+'" data-action="filter" data-id="0" aria-pressed="'+(f===0)+'">Alle</button>'+
+      ints.map(i=>'<button class="chip'+(f===i.id?' on':'')+'" data-action="filter" data-id="'+i.id+'" aria-pressed="'+(f===i.id)+'">'+esc(i.navn)+'</button>').join('')+
+    '</div>'+
+    '<div class="grid g3" style="margin-top:1.2rem">'+
+    (people.length?people.map(u=>{
+      const sent=api.sendteInvitationer().some(a=>a.modtager_id===u.id);
+      return '<article class="card profile"><div class="head">'+avatarSvg(u)+'<div><h2 style="margin:0">'+esc(u.fornavn)+'</h2><div class="muted" style="font-weight:600">'+u.alder+' år</div></div></div>'+
+        '<div>'+api.interesserFor(u.id).map(i=>'<span class="tag">'+esc(i.navn)+'</span>').join('')+'</div>'+
+        '<p>'+esc(u.beskrivelse)+'</p>'+
+        (sent?'<button class="btn btn-ghost btn-wide" data-action="go" data-view="mine">'+icon('check')+'Invitation sendt – se Mine ting</button>':
+              '<button class="btn btn-green btn-wide" data-action="invite" data-id="'+u.id+'">Invitér til at bygge</button>')+
+      '</article>';}).join(''):'<p class="empty">Ingen med den interesse lige nu.</p>')+
+    '</div>';
+}
+
+function stepper(active){
+  const names=['Vælg billede','Sværhedsgrad','Lav mosaik','Resultat','Byg trin for trin','Gem eller byg sammen'];
+  return '<ol class="stepper" aria-label="Trin">'+names.map((n,i)=>{ const k=i+1; const cls=k<active?'done':(k===active?'now':'');
+    return '<li class="'+cls+'"'+(k===active?' aria-current="step"':'')+'><span>'+(k<active?'✓':k)+'</span>'+n+'</li>'; }).join('')+'</ol>';
+}
+function viewAI(){
+  const s=state.aiStep;
+  if(s===1) return backBtn('Tilbage til forsiden','go',' data-view="home"')+
+    '<h1>Byg dine minder</h1><p class="muted">Vælg et billede af et kært minde – fx dit kæledyr, dit barndomshjem eller din familie. Så laver appen det om til et LEGO-motiv, du kan bygge med rigtige klodser.</p>'+stepper(1)+
+    '<div class="grid g2"><div class="card upload stack">'+
+      '<div style="color:var(--blue)">'+icon('upload').replace('<svg','<svg style="width:3rem;height:3rem"')+'</div>'+
+      '<h2>Vælg dit eget billede</h2><p>Tryk på knappen og vælg et billede fra tabletten.</p>'+
+      '<label class="btn btn-blue" style="cursor:pointer">'+icon('image')+'Vælg billede<input type="file" accept="image/*" data-action="upload" style="position:absolute;left:-9999px"></label>'+
+    '</div><div class="card stack">'+
+      '<h2>Prøv med et eksempel</h2><p>Har du ikke et billede ved hånden? Prøv med vores eksempel på en hund.</p>'+
+      '<button class="btn btn-ghost btn-wide" data-action="example">Brug eksemplet med hunden</button>'+
+    '</div></div>'+
+    '<div class="privacy" style="margin-top:1rem">'+icon('lock')+'<div><strong>Dit billede bliver på tabletten.</strong> Mosaikken laves direkte her på enheden. Billedet sendes ikke videre til andre, og det gemmes ikke – du kan altid slette det.</div></div>';
+
+  if(s===2) return backBtn('Tilbage','ai-step',' data-step="1"')+
+    '<h1>Hvor stor skal din mosaik være?</h1>'+stepper(2)+
+    '<div class="grid g2"><div class="frame"><img src="'+state.current.originalUrl+'" alt="Dit valgte billede"><div class="cap">Dit billede</div></div>'+
+    '<div class="stack" role="radiogroup" aria-label="Sværhedsgrad">'+
+      Object.keys(LEVELS).map(k=>{const L=LEVELS[k]; return '<button class="level'+(state.level===k?' on':'')+'" role="radio" aria-checked="'+(state.level===k)+'" data-action="level" data-level="'+k+'">'+
+        '<span class="dot"></span>'+levelMini(L.N)+'<span><strong style="font-size:1.1rem">'+L.navn+'</strong><br>'+L.N+' × '+L.N+' – '+(L.N*L.N)+' klodser</span></button>';}).join('')+
+      '<button class="btn btn-blue btn-wide" data-action="generate">Lav min LEGO-mosaik</button>'+
+    '</div></div>';
+
+  if(s===3) return '<h1>Vi laver din mosaik …</h1>'+stepper(3)+'<div class="card"><p style="font-size:1.2rem">Et øjeblik – billedet bliver lavet om til LEGO-klodser.</p></div>';
+
+  const m=state.current;
+  if(s===4){
+    const total=m.N*m.N, L=LEVELS[m.level];
+    const rows=m.counts.map((n,i)=>({n,k:db.klodser[i]})).filter(r=>r.n>0).sort((a,b)=>b.n-a.n);
+    return backBtn(m.id?'Tilbage til Mine ting':'Vælg en anden sværhedsgrad', m.id?'go':'ai-step', m.id?' data-view="mine"':' data-step="2"')+
+      '<h1>Dit LEGO-motiv</h1>'+stepper(m.status==='faerdig'?7:4)+
+      '<div class="compare">'+
+        '<div class="frame">'+(m.originalUrl?'<img src="'+m.originalUrl+'" alt="Originalt billede">':'<div class="noimg">Det originale billede er slettet eller ikke gemt.<br>Det gemmes aldrig af hensyn til dit privatliv.</div>')+'<div class="cap">Dit billede</div></div>'+
+        '<div class="frame"><canvas data-mosaic="current" aria-label="LEGO-mosaik"></canvas><div class="cap">Din LEGO-mosaik</div></div>'+
+      '</div>'+
+      '<div class="card" style="margin-top:1rem"><label class="lbl" for="mname">Navn på dit motiv</label><input type="text" id="mname" data-field="navn" value="'+esc(m.navn)+'"></div>'+
+      '<div class="stats" style="margin-top:1rem">'+
+        '<div class="stat">Størrelse<b>'+m.N+' × '+m.N+'</b></div>'+
+        '<div class="stat">Klodser i alt<b>'+total+'</b></div>'+
+        '<div class="stat">Antal farver<b>'+rows.length+'</b></div>'+
+        '<div class="stat">Byggeplade<b style="font-size:1.05rem">'+L.plade+'</b></div>'+
+      '</div>'+
+      '<div class="grid g2" style="margin-top:1rem">'+
+        '<div class="card"><h2>Klodser du skal bruge</h2><p class="muted small">Alle klodser er 1 × 1 LEGO-plader med én knop.</p>'+
+          '<table class="colors"><thead><tr><th>Farve</th><th>Navn</th><th>Element</th><th style="text-align:right">Antal</th></tr></thead><tbody>'+
+          rows.map(r=>'<tr><td><span class="sw" style="background:'+r.k.hex+'"></span></td><td><strong>'+r.k.navn+'</strong></td><td>1 × 1 plade</td><td style="text-align:right;font-weight:800">'+r.n+'</td></tr>').join('')+
+          '<tr><td></td><td><strong>I alt</strong></td><td></td><td style="text-align:right;font-weight:800">'+total+'</td></tr></tbody></table>'+
+          '<p class="small muted" style="margin-top:.6rem">Tip: Læg et par ekstra klodser af hver farve frem, hvis en smutter.</p></div>'+
+        '<div class="card stack"><h2>Hvad vil du nu?</h2>'+
+          (m.status==='faerdig'?'<p><strong>Dette motiv er færdigbygget.</strong> Flot arbejde!</p>':'')+
+          '<button class="btn btn-green btn-wide" data-action="start-guide">'+(m.status==='igang'?'Fortsæt byggevejledningen':(m.status==='faerdig'?'Se byggevejledningen igen':'Start byggevejledningen'))+'</button>'+
+          '<button class="btn btn-ghost btn-wide" data-action="save-mosaic"'+(m.id?' disabled':'')+'>'+(m.id?icon('check')+'Gemt under Mine ting':'Gem mit motiv')+'</button>'+
+          '<button class="btn btn-ghost btn-wide" data-action="build-together">Find en byggeven at bygge med</button>'+
+          '<button class="btn btn-ghost btn-wide" data-action="new-mosaic">Lav et nyt motiv</button>'+
+          (m.originalUrl?'<button class="btn btn-danger btn-wide" data-action="delete-image">Slet det uploadede billede</button>':'')+
+          (m.id?'<button class="btn btn-danger btn-wide" data-action="delete-mosaic" data-id="'+m.id+'">Slet motivet</button>':'')+
+        '</div>'+
+      '</div>';
+  }
+  if(s===5){
+    const r=m.currentRow||0, N=m.N, runs=rowRuns(m.grid,N,r), last=r===N-1;
+    const pct=m.status==='faerdig'?100:Math.round(r/N*100);
+    const rowCounts={}; for(let x=0;x<N;x++){const c=m.grid[r*N+x]; rowCounts[c]=(rowCounts[c]||0)+1;}
+    if(m.status==='faerdig' && state.justFinished){
+      return '<h1>Tillykke!</h1>'+stepper(7)+
+        '<div class="card stack" style="text-align:center"><div class="modal" style="box-shadow:none;margin:0 auto;padding:0"><div class="mic" style="margin:0 auto .6rem">'+icon('check')+'</div></div>'+
+        '<h2>“'+esc(m.navn)+'” er færdigbygget</h2><p>Flot arbejde! Dit motiv ligger nu under “Færdigbyggede motiver” i Mine ting.</p>'+
+        '<div style="max-width:420px;margin:0 auto"><canvas data-mosaic="'+m.id+'" style="width:100%;border-radius:10px"></canvas></div>'+
+        '<div class="row" style="justify-content:center"><button class="btn btn-green" data-action="go" data-view="mine">Gå til Mine ting</button><button class="btn btn-ghost" data-action="build-together">Byg igen med en byggeven</button><button class="btn btn-ghost" data-action="new-mosaic">Lav et nyt motiv</button></div></div>';
+    }
+    return backBtn('Tilbage til motivet','ai-step',' data-step="4"')+
+      '<h1>Byg “'+esc(m.navn)+'”</h1>'+stepper(5)+
+      '<div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between"><strong style="font-size:1.2rem">Række '+(r+1)+' af '+N+'</strong><span class="muted">'+pct+' % bygget</span></div>'+
+      '<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'" style="margin-top:.5rem"><i style="width:'+pct+'%"></i></div></div>'+
+      '<div class="guide">'+
+        '<div class="frame"><canvas data-mosaic="'+m.id+'" data-row="'+r+'" aria-label="Mosaik med den aktuelle række fremhævet"></canvas><div class="cap">Den gule ramme viser rækken, du bygger nu. Byg oppefra og ned.</div></div>'+
+        '<div class="stack">'+
+          '<div class="card"><h2>Række '+(r+1)+' – fra venstre mod højre</h2>'+
+            '<div class="rowstrip" style="grid-template-columns:repeat('+Math.min(N,12)+',1fr)">'+
+              Array.from({length:N},(_,x)=>{const k=db.klodser[m.grid[r*N+x]]; return '<div style="background:'+k.hex+';color:'+textOn(k.hex)+'" title="Plads '+(x+1)+': '+k.navn+'">'+(x+1)+'</div>';}).join('')+
+            '</div>'+
+            '<h3 style="margin-top:.8rem">Rækkefølge</h3><ol class="runs">'+
+              runs.map(u=>{const k=db.klodser[u.c]; return '<li><span class="sw" style="background:'+k.hex+'"></span>'+u.n+' × '+k.navn+'</li>';}).join('')+
+            '</ol></div>'+
+          '<div class="card"><h3>Farver i denne række</h3>'+
+            Object.keys(rowCounts).map(c=>{const k=db.klodser[c]; return '<span class="tag" style="background:#fff;border-color:#ccc"><span class="sw" style="background:'+k.hex+';width:1.2rem;height:1.2rem"></span> '+k.navn+': '+rowCounts[c]+'</span>';}).join('')+
+          '</div>'+
+          '<div class="row">'+
+            '<button class="btn btn-ghost" data-action="prev-row"'+(r===0?' disabled':'')+'>'+icon('back')+'Forrige trin</button>'+
+            (last?'<button class="btn btn-green" data-action="finish">'+icon('check')+'Markér som færdigbygget</button>':'<button class="btn btn-green" data-action="next-row">Næste trin ›</button>')+
+          '</div>'+
+          (!last&&m.status!=='faerdig'?'<button class="btn btn-ghost btn-wide" data-action="finish">Markér hele motivet som færdigbygget</button>':'')+
+          '<p class="small muted">Din fremgang gemmes automatisk, så du kan fortsætte senere fra Mine ting.</p>'+
+        '</div>'+
+      '</div>';
+  }
+  return '';
+}
+
+function viewActivities(){
+  return backBtn('Tilbage til forsiden','go',' data-view="home"')+
+    '<h1>Byggeaktiviteter</h1><p class="muted">Kommende LEGO-aktiviteter på '+esc(place().navn)+'.</p>'+
+    '<div class="grid g3">'+db.aktiviteter.map(a=>{
+      const led=api.ledige(a), me=api.erTilmeldt(a.id);
+      return '<article class="card act stack">'+actIllustration(a.illu)+
+        '<h2>'+esc(a.navn)+'</h2>'+
+        '<div class="meta">'+icon('clock')+'<strong>'+esc(a.tidspunkt)+'</strong>'+icon('pin')+'<span>'+esc(rum(a.sted))+'</span></div>'+
+        '<span class="seats'+(led<=0?' full':'')+'">'+(led<=0?'Ingen ledige pladser':led+' ledige pladser')+'</span>'+
+        '<p>'+esc(a.beskrivelse)+'</p>'+
+        (me?'<div class="status st-ok" style="font-size:.95rem;padding:.3rem .8rem">✓ Du er tilmeldt</div><button class="btn btn-danger btn-wide" data-action="unjoin" data-id="'+a.id+'">Afmeld mig</button>':
+            '<button class="btn btn-green btn-wide" data-action="join" data-id="'+a.id+'"'+(led<=0?' disabled':'')+'>'+(led<=0?'Fuldt booket':'Tilmeld mig')+'</button>')+
+      '</article>';}).join('')+'</div>';
+}
+
+function viewMine(){
+  const upcoming=api.kommendeAftaler(), sent=api.sendteInvitationer();
+  const acts=db.aktiviteter.filter(a=>api.erTilmeldt(a.id));
+  const ms=s=>db.mosaikker.filter(m=>m.bruger_id===ME&&m.status===s);
+  const apptItem=(a,kind)=>{ const o=api.bruger(a.afsender_id===ME?a.modtager_id:a.afsender_id), mo=a.mosaik_id?api.mosaik(a.mosaik_id):null;
+    return '<div class="item">'+avatarSvg(o)+'<div class="grow"><strong>'+(kind==='sent'?'Invitation til ':'Byg med ')+esc(o.fornavn)+'</strong><br>'+esc(a.tidspunkt)+' · '+esc(rum(a.sted))+(mo?'<br><span class="small">Motiv: '+esc(mo.navn)+'</span>':'')+
+      '<br><span class="status '+(kind==='sent'?'st-wait">Afventer svar':'st-ok">Bekræftet')+'</span></div>'+
+      '<button class="btn btn-danger" data-action="cancel-appt" data-id="'+a.id+'">'+(kind==='sent'?'Træk invitation tilbage':'Aflys aftale')+'</button></div>'; };
+  const mosItem=(m)=>'<div class="item"><canvas data-mosaic="'+m.id+'" data-cell="12"></canvas><div class="grow"><strong>'+esc(m.navn)+'</strong><br><span class="small muted">'+m.N+' × '+m.N+' · '+(m.N*m.N)+' klodser</span>'+
+    (m.status==='igang'?'<br><span class="status st-go">Række '+((m.currentRow||0)+1)+' af '+m.N+'</span>':'')+'</div>'+
+    '<div class="row">'+(m.status==='igang'?'<button class="btn btn-green" data-action="open-mosaic" data-id="'+m.id+'" data-step="5">Fortsæt bygning</button>':'')+
+    (m.status==='gemt'?'<button class="btn btn-green" data-action="open-mosaic" data-id="'+m.id+'" data-step="5">Begynd at bygge</button>':'')+
+    '<button class="btn btn-ghost" data-action="open-mosaic" data-id="'+m.id+'" data-step="4">Åbn</button></div></div>';
+  const sec=(t,items,empty)=>'<section class="card"><h2>'+t+'</h2><div class="list">'+(items.length?items.join(''):'<p class="empty">'+empty+'</p>')+'</div></section>';
+  return backBtn('Tilbage til forsiden','go',' data-view="home"')+
+    '<h1>Mine aftaler og ting</h1><p class="muted">Her har du overblik over dine aftaler, invitationer og LEGO-motiver.</p>'+
+    '<div class="grid g2">'+
+      sec('Kommende byggeaftaler', upcoming.map(a=>apptItem(a,'ok')), 'Du har ingen byggeaftaler endnu.')+
+      sec('Sendte invitationer', sent.map(a=>apptItem(a,'sent')), 'Du har ikke sendt nogen invitationer.')+
+      sec('Tilmeldte aktiviteter', acts.map(a=>'<div class="item"><div class="grow"><strong>'+esc(a.navn)+'</strong><br>'+esc(a.tidspunkt)+' · '+esc(rum(a.sted))+'</div><button class="btn btn-danger" data-action="unjoin" data-id="'+a.id+'">Afmeld</button></div>'), 'Du er ikke tilmeldt nogen aktiviteter.')+
+      sec('Igangværende byggeprojekter', ms('igang').map(mosItem), 'Ingen projekter i gang.')+
+      sec('Gemte LEGO-motiver', ms('gemt').map(mosItem), 'Du har ikke gemt nogen motiver endnu.')+
+      sec('Færdigbyggede motiver', ms('faerdig').map(mosItem), 'Ingen færdige motiver endnu.')+
+    '</div>'+
+    '<div class="row" style="margin-top:1rem"><button class="btn btn-blue" data-action="go" data-view="ai">'+icon('image')+'Lav et nyt LEGO-motiv</button></div>';
+}
+
+function viewHelp(){
+  const t=state.prefs.text;
+  return backBtn('Tilbage til forsiden','go',' data-view="home"')+
+    '<h1>Hjælp</h1>'+
+    '<div class="grid g2">'+
+      '<section class="card stack"><h2>Brug for hjælp nu?</h2><p>Personalet på '+esc(place().navn)+' hjælper gerne med at bruge appen, finde klodser eller tage et billede.</p>'+
+        '<button class="btn btn-green btn-wide" data-action="call-staff">'+icon('phone')+'Bed personalet om hjælp</button>'+
+        '<p class="small muted">Du kan også spørge ved skranken eller i '+esc(rum('a'))+'.</p></section>'+
+      '<section class="card stack"><h2>Gør det lettere at se</h2>'+
+        '<div><div class="lbl">Tekststørrelse</div><div class="toggle">'+
+          ['Normal','Stor','Ekstra stor'].map((n,i)=>'<button class="chip'+(t===i?' on':'')+'" data-action="text-size" data-size="'+i+'" aria-pressed="'+(t===i)+'">'+n+'</button>').join('')+
+        '</div></div>'+
+        '<div><div class="lbl">Kontrast</div><div class="toggle">'+
+          '<button class="chip'+(!state.prefs.contrast?' on':'')+'" data-action="contrast" data-on="0">Normal</button>'+
+          '<button class="chip'+(state.prefs.contrast?' on':'')+'" data-action="contrast" data-on="1">Høj kontrast</button>'+
+        '</div></div></section>'+
+    '</div>'+
+    '<section class="card" style="margin-top:1rem"><h2>Sådan bruger du appen</h2><ol class="doc">'+
+      '<li><strong>Find en byggeven:</strong> Vælg en interesse, og tryk “Invitér til at bygge”. Invitationen kan ses under Mine ting.</li>'+
+      '<li><strong>Byg dine minder:</strong> Vælg et billede, vælg størrelse, og få en LEGO-mosaik med en liste over klodser.</li>'+
+      '<li><strong>Byg trin for trin:</strong> Byg én række ad gangen. Tryk “Næste trin”, når rækken er færdig.</li>'+
+      '<li><strong>Aktiviteter:</strong> Tryk “Tilmeld mig” for at være med. Du kan altid afmelde dig igen.</li>'+
+      '<li><strong>Kom tilbage:</strong> Tryk på “Forside” nederst på skærmen for at komme hjem.</li>'+
+    '</ol></section>'+
+    '<section class="card" style="margin-top:1rem"><h2>Til personalet</h2><ul class="doc">'+
+      '<li>Hjælp deltageren med at vælge eller tage et billede. Billedet bliver på tabletten og gemmes ikke.</li>'+
+      '<li>Find klodserne frem ud fra klodslisten, gerne sorteret i små skåle efter farve.</li>'+
+      '<li>Byggevejledningen husker, hvor deltageren kom til.</li>'+
+    '</ul></section>'+
+    '<details class="card" style="margin-top:1rem"><summary style="cursor:pointer;font-weight:700;font-size:1.1rem">Om prototypen (dokumentation til eksamen)</summary><div style="margin-top:.8rem"><ul class="doc">'+
+      '<li><strong>Studieprojekt:</strong> Konceptprototype udviklet på Økonomi og IT, Erhvervsakademi København. Ikke et officielt LEGO-produkt.</li>'+
+      '<li><strong>Teknologi bag “AI-minder”:</strong> Der bruges ingen AI-model. Mosaikken laves med billedbehandling direkte i browseren: billedet beskæres til et kvadrat, nedskaleres til '+'12×12, 16×16 eller 24×24 felter (pixelering), og hvert felt får den nærmeste af 12 LEGO-farver (farveafstand i CIELAB). Klodsantal og byggevejledning beregnes ud fra den genererede mosaik.</li>'+
+      '<li><strong>Privatliv:</strong> Billeder sendes ikke til eksterne tjenester og gemmes ikke. Kun selve mosaikken (farvefelterne) gemmes lokalt.</li>'+
+      '<li><strong>Simuleret:</strong> Brugerprofiler, aktiviteter og mødesteder (bibliotek, kulturhus og aktivitetscenter) er fiktive testdata. Invitationer bliver ikke besvaret (de står som “Afventer svar”). “Bed personalet om hjælp” sender ingen rigtig besked. Data gemmes kun i denne browser.</li>'+
+      '<li><strong>Database:</strong> Data er struktureret som de planlagte MySQL-tabeller: Mødesteder (tidligere Plejehjem), Brugere, Interesser, Brugerinteresser, Byggeaftaler, Aktiviteter, Tilmeldinger, Mosaikker, Klodser og Mosaik_klodser. Al dataadgang går gennem ét datalag i koden, som senere kan kobles til en backend.</li>'+
+      '<li><strong>Ingen dokumenteret effekt:</strong> Konceptet er endnu ikke testet med brugere. Spørgeskema, interviews og brugertest følger.</li>'+
+    '</ul><button class="btn btn-danger" data-action="reset">Nulstil demo-data</button></div></details>';
+}
+
+const VIEWS={home:viewHome,friends:viewFriends,ai:viewAI,activities:viewActivities,mine:viewMine,help:viewHelp};
+const NAV=[['home','home','Forside'],['friends','people','Byggeven'],['ai','image','AI-minder'],['activities','calendar','Aktiviteter'],['mine','box','Mine ting'],['help','help','Hjælp']];
+
+function render(scroll){
+  applyPrefs();
+  document.getElementById('place-name').textContent = place().navn+' ▾';
+  document.getElementById('main').innerHTML = VIEWS[state.view]() + '<p class="foot-note">Studieprojekt · Konceptprototype · Ikke et officielt LEGO-produkt</p>';
+  document.getElementById('nav').innerHTML = NAV.map(n=>'<button data-action="go" data-view="'+n[0]+'" class="'+(state.view===n[0]?'active':'')+'"'+(state.view===n[0]?' aria-current="page"':'')+'>'+icon(n[1])+n[2]+'</button>').join('');
+  document.querySelectorAll('canvas[data-mosaic]').forEach(c=>{
+    const m=getMosaicByKey(c.dataset.mosaic); if(!m) return;
+    renderMosaic(c,m.grid,m.N,{currentRow:c.dataset.row!==undefined?parseInt(c.dataset.row,10):null, cell:c.dataset.cell?parseInt(c.dataset.cell,10):null});
+  });
+  if(scroll!==false) window.scrollTo(0,0);
+}
+
+/* =========================================================
+   7. MODAL (bekræftelser)
+   ========================================================= */
+let modalActs=[];
+function modal(o){
+  modalActs=o.actions||[{label:'OK',cls:'btn-green'}];
+  document.getElementById('modal-root').innerHTML='<div class="modal-bg" data-modal-bg><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt">'+
+    (o.ok?'<div class="mic">'+icon('check')+'</div>':'')+'<h2 id="mt">'+o.title+'</h2>'+(o.body||'')+
+    '<div class="acts">'+modalActs.map((a,i)=>a.hidden?'':'<button class="btn '+(a.cls||'btn-ghost')+'" data-modal="'+i+'">'+a.label+'</button>').join('')+'</div></div></div>';
+  const first=document.querySelector('[data-modal="0"]'); if(first) first.focus();
+}
+function closeModal(){ document.getElementById('modal-root').innerHTML=''; }
+
+/* =========================================================
+   8. HANDLINGER
+   ========================================================= */
+function go(v){ state.view=v; if(v==='ai' && state.aiStep>=4 && !state.current) state.aiStep=1; render(); }
+
+function loadSource(src, url, navn){
+  state.source=src;
+  state.current={id:null, navn:navn, level:state.level, N:LEVELS[state.level].N, grid:null, counts:null, status:'ny', currentRow:0, originalUrl:url};
+  state.aiStep=2; render();
+}
+function generate(){
+  state.aiStep=3; render();
+  setTimeout(()=>{
+    const m=state.current, L=LEVELS[state.level];
+    m.level=state.level; m.N=L.N; m.grid=imageToGrid(state.source,L.N); m.counts=countGrid(m.grid); m.currentRow=0;
+    state.aiStep=4; render();
+  },350);
+}
+function ensureSaved(status){
+  const m=state.current; const wasNew=!m.id;
+  if(status && (m.status==='ny'||m.status==='gemt'||!m.status)) m.status=status;
+  if(m.status==='ny') m.status='gemt';
+  const url=m.originalUrl; delete m.originalUrl;
+  api.gemMosaik(m);
+  m.originalUrl=url; if(url) originals[m.id]=url;
+  return wasNew;
+}
+
+function inviteFlow(uid){
+  const u=api.bruger(uid), im=state.inviteMosaicId?api.mosaik(state.inviteMosaicId):null;
+  const times=['I dag kl. 15.00','I morgen kl. 14.00','Fredag kl. 10.00'];
+  let chosen=times[0];
+  const draw=()=>modal({title:'Invitér '+esc(u.fornavn)+' til at bygge',
+    body:'<p>Hvornår vil du bygge? I mødes i '+esc(rum('a'))+' på '+esc(place().navn)+'.</p>'+(im?'<p>Motiv: <strong>'+esc(im.navn)+'</strong></p>':'')+
+      times.map((t,i)=>'<button class="btn timeopt '+(t===chosen?'btn-blue':'btn-ghost')+'" data-modal="'+(i+2)+'">'+t+(t===chosen?' ✓':'')+'</button>').join(''),
+    actions:[{label:'Send invitation',cls:'btn-green',fn:()=>{
+        api.sendInvitation(uid,chosen,im?im.id:null); state.inviteMosaicId=null;
+        modal({ok:true,title:'Invitationen er sendt',body:'<p>'+esc(u.fornavn)+' har fået din invitation til at bygge <strong>'+esc(chosen.toLowerCase())+'</strong>. Du kan se den under Mine ting, og du kan trække den tilbage, hvis du fortryder.</p>',
+          actions:[{label:'Se Mine ting',cls:'btn-green',fn:()=>go('mine')},{label:'OK',cls:'btn-ghost',fn:()=>render(false)}]});
+        return true; }},
+      {label:'Fortryd',cls:'btn-ghost'}].concat(times.map(t=>({hidden:true,fn:()=>{chosen=t;draw();return true;}})))
+  });
+  draw();
+}
+
+document.addEventListener('click',e=>{
+  const mb=e.target.closest('[data-modal]');
+  if(mb){ const a=modalActs[parseInt(mb.dataset.modal,10)]; const keep=a&&a.fn?a.fn():false; if(!keep) closeModal(); return; }
+  if(e.target.matches('[data-modal-bg]')){ closeModal(); return; }
+  const el=e.target.closest('[data-action]'); if(!el) return;
+  const act=el.dataset.action, id=el.dataset.id?parseInt(el.dataset.id,10):null;
+  switch(act){
+    case 'go': go(el.dataset.view); break;
+    case 'choose-place':
+      modal({title:'Vælg mødested',body:'<p>Hvor bygger du LEGO? Appen kan bruges på biblioteker, kulturhuse, aktivitetscentre og andre mødesteder.</p>'+
+        db.moedesteder.map((m,i)=>'<button class="btn timeopt '+(m.id===place().id?'btn-blue':'btn-ghost')+'" data-modal="'+(i+1)+'">'+esc(m.navn)+' <span class="small" style="font-weight:600;opacity:.8">· '+esc(m.type)+'</span>'+(m.id===place().id?' ✓':'')+'</button>').join(''),
+        actions:[{label:'Luk',cls:'btn-ghost'}].concat(db.moedesteder.map(m=>({hidden:true,fn:()=>{ state.prefs.place=m.id; savePrefs(); closeModal(); render(false); return true; }})))});
+      break;
+    case 'cycle-text': state.prefs.text=(state.prefs.text+1)%3; savePrefs(); render(false); break;
+    case 'text-size': state.prefs.text=parseInt(el.dataset.size,10); savePrefs(); render(false); break;
+    case 'contrast': state.prefs.contrast=el.dataset.on==='1'; savePrefs(); render(false); break;
+    case 'filter': state.filter=id; render(false); break;
+    case 'invite': inviteFlow(id); break;
+    case 'clear-invite-mosaic': state.inviteMosaicId=null; render(false); break;
+    case 'cancel-appt': {
+      const a=db.byggeaftaler.find(x=>x.id===id), o=api.bruger(a.afsender_id===ME?a.modtager_id:a.afsender_id), sent=a.status==='sendt';
+      modal({title:sent?'Træk invitationen tilbage?':'Aflys byggeaftalen?',body:'<p>'+(sent?'Invitationen til ':'Aftalen med ')+esc(o.fornavn)+' '+esc(a.tidspunkt.toLowerCase())+' bliver annulleret.</p>',
+        actions:[{label:sent?'Ja, træk tilbage':'Ja, aflys',cls:'btn-danger',fn:()=>{api.annullerAftale(id); modal({ok:true,title:sent?'Invitationen er trukket tilbage':'Aftalen er aflyst',actions:[{label:'OK',cls:'btn-green',fn:()=>render(false)}]}); return true;}},{label:'Nej, behold den',cls:'btn-ghost'}]});
+      break; }
+    case 'join': {
+      const a=db.aktiviteter.find(x=>x.id===id);
+      if(api.tilmeld(id)){ render(false); modal({ok:true,title:'Du er tilmeldt',body:'<p><strong>'+esc(a.navn)+'</strong><br>'+esc(a.tidspunkt)+' · '+esc(rum(a.sted))+'</p><p>Aktiviteten ligger nu under Mine ting.</p>'}); }
+      break; }
+    case 'unjoin': {
+      const a=db.aktiviteter.find(x=>x.id===id);
+      modal({title:'Afmeld '+esc(a.navn)+'?',body:'<p>Din plads bliver givet videre til en anden deltager.</p>',
+        actions:[{label:'Ja, afmeld mig',cls:'btn-danger',fn:()=>{api.frameld(id); modal({ok:true,title:'Du er afmeldt',actions:[{label:'OK',cls:'btn-green',fn:()=>render(false)}]}); return true;}},{label:'Nej, jeg vil gerne med',cls:'btn-ghost'}]});
+      break; }
+    case 'ai-step': state.aiStep=parseInt(el.dataset.step,10); if(state.aiStep===2&&!state.source) state.aiStep=1; render(); break;
+    case 'example': { const c=exampleDog(); loadSource(c,c.toDataURL('image/png'),'Eksempel: hunden'); break; }
+    case 'level': state.level=el.dataset.level; render(false); break;
+    case 'generate': generate(); break;
+    case 'save-mosaic': ensureSaved('gemt'); render(false);
+      modal({ok:true,title:'Dit motiv er gemt',body:'<p>Du finder “'+esc(state.current.navn)+'” under Mine ting. Det originale billede gemmes ikke.</p>'}); break;
+    case 'start-guide': {
+      const m=state.current; if(m.status==='faerdig'){ m.currentRow=0; }
+      else { ensureSaved('igang'); m.status='igang'; api.gemMosaik(m); }
+      state.justFinished=false; state.aiStep=5; render(); break; }
+    case 'next-row': { const m=state.current; m.currentRow=Math.min(m.N-1,(m.currentRow||0)+1); api.gemMosaik(m); render(false); break; }
+    case 'prev-row': { const m=state.current; m.currentRow=Math.max(0,(m.currentRow||0)-1); api.gemMosaik(m); render(false); break; }
+    case 'finish': {
+      modal({title:'Er hele motivet bygget?',body:'<p>Så markerer vi “'+esc(state.current.navn)+'” som færdigbygget.</p>',
+        actions:[{label:'Ja, det er færdigt',cls:'btn-green',fn:()=>{ const m=state.current; ensureSaved(); m.status='faerdig'; m.currentRow=m.N-1; api.gemMosaik(m); state.justFinished=true; state.aiStep=5; render(); return false; }},{label:'Nej, ikke endnu',cls:'btn-ghost'}]});
+      break; }
+    case 'build-together': ensureSaved('gemt'); state.inviteMosaicId=state.current.id; state.filter=0; go('friends'); break;
+    case 'new-mosaic': state.current=null; state.source=null; state.aiStep=1; state.level='mellem'; go('ai'); break;
+    case 'delete-image':
+      modal({title:'Slet billedet?',body:'<p>Det uploadede billede bliver slettet fra tabletten. Din LEGO-mosaik bliver bevaret.</p>',
+        actions:[{label:'Ja, slet billedet',cls:'btn-danger',fn:()=>{ const m=state.current; m.originalUrl=null; state.source=null; if(m.id) delete originals[m.id];
+          modal({ok:true,title:'Billedet er slettet',body:'<p>Din mosaik er stadig her.</p>',actions:[{label:'OK',cls:'btn-green',fn:()=>render(false)}]}); return true; }},{label:'Nej, behold det',cls:'btn-ghost'}]});
+      break;
+    case 'delete-mosaic':
+      modal({title:'Slet motivet?',body:'<p>Motivet og din byggefremgang bliver slettet.</p>',
+        actions:[{label:'Ja, slet',cls:'btn-danger',fn:()=>{ api.sletMosaik(id); state.current=null; state.source=null; state.aiStep=1; go('mine'); return false; }},{label:'Nej',cls:'btn-ghost'}]});
+      break;
+    case 'open-mosaic': {
+      const m=api.mosaik(id); m.originalUrl=originals[id]||null; state.current=m; state.source=null;
+      state.justFinished=false; state.aiStep=parseInt(el.dataset.step,10);
+      if(state.aiStep===5 && m.status==='gemt'){ m.status='igang'; api.gemMosaik(m); }
+      state.view='ai'; render(); break; }
+    case 'call-staff': modal({ok:true,title:'Personalet har fået besked',body:'<p>En medarbejder kommer, så snart det er muligt.</p><p class="small muted">(I prototypen sendes der ikke en rigtig besked.)</p>'}); break;
+    case 'reset':
+      modal({title:'Nulstil demo-data?',body:'<p>Alle invitationer, tilmeldinger og motiver i denne browser slettes.</p>',
+        actions:[{label:'Nulstil',cls:'btn-danger',fn:()=>{ db=clone(SEED); persist(); state.current=null; state.source=null; state.aiStep=1; state.inviteMosaicId=null; go('home'); return false; }},{label:'Fortryd',cls:'btn-ghost'}]});
+      break;
+  }
+});
+
+document.addEventListener('change',e=>{
+  if(e.target.matches('[data-action="upload"]')){
+    const f=e.target.files&&e.target.files[0]; if(!f) return;
+    if(!/^image\//.test(f.type)){ modal({title:'Det er ikke et billede',body:'<p>Vælg venligst et billede.</p>'}); return; }
+    const r=new FileReader();
+    r.onload=()=>{ const img=new Image(); img.onload=()=>loadSource(img,r.result,'Mit minde – '+todayLabel()); img.onerror=()=>modal({title:'Billedet kunne ikke åbnes',body:'<p>Prøv et andet billede, eller spørg personalet.</p>'}); img.src=r.result; };
+    r.readAsDataURL(f);
+  }
+  if(e.target.matches('[data-field="navn"]')){
+    const m=state.current; m.navn=e.target.value.trim()||'Mit motiv'; if(m.id) api.gemMosaik(m);
+  }
+});
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeModal(); });
+
+render();
+})();
+</script>
+</body>
+</html>
